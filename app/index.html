@@ -693,7 +693,16 @@ var ENGINE = (function () {
   function op(cmd, args) { return serial(function () { return inv(cmd, args).then(apply); }); }
 
   // ---------- פעולות (כולן אסינכרוניות) ----------
-  function onChange(r, c, newRaw, prevVal) { return op('eng_on_change', { r: r, c: c, newRaw: String(newRaw == null ? '' : newRaw), prev: String(prevVal == null ? '' : prevVal) }); }
+  // נרמול אוטומטי של חזרות שמקלידים (חודשית, רבעונית, שנתית): "ברכות יב" → ברכות י"ב. טקסט שלא מזוהה כדף נשאר כמו שהוקלד
+  function punctNum(n) { var r = NumberToHebrew(n); return r.length === 1 ? r + "'" : r.slice(0, -1) + '"' + r.slice(-1); }
+  function normRep(v) {
+    if (typeof IMPORTER === 'undefined') return v;
+    return String(v).split(',').map(function (t) { return t.trim(); }).filter(Boolean).map(function (t) {
+      var p = IMPORTER.parseDaf(t);
+      return p && p.known ? p.m + ' ' + punctNum(p.a) + (p.b ? '-' + punctNum(p.b) : '') : t;
+    }).join(', ');
+  }
+  function onChange(r, c, newRaw, prevVal) { if ((c === 11 || c === 12 || c === 13) && newRaw) newRaw = normRep(newRaw); return op('eng_on_change', { r: r, c: c, newRaw: String(newRaw == null ? '' : newRaw), prev: String(prevVal == null ? '' : prevVal) }); }
   function initSys(today) { return op('eng_init_sys', { todayRow: rowOfDate(today || new Date()) }); }
   var gateRunning = false;
   function MainGate(today) {
@@ -2623,16 +2632,13 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   function renderTools() {
     var S = PS();
     var mode = store.mode === 'db' ? 'בחשבון שלך (נשמר אוטומטית, זמין מכל מכשיר)' : store.mode === 'local' ? 'בדפדפן הזה בלבד' : 'אין אחסון זמין';
-    var h = '<h2>כלים וגיבוי</h2><p class="lead">ייבוא דפים מאקסל או PDF, גיבוי ושחזור, ופעולות תחזוקה.</p>';
+    var h = '<h2>כלים וגיבוי</h2><p class="lead">ייבוא דפים מאקסל או PDF, גיבוי ושחזור.</p>';
     if (store.mode !== 'db') h += '<p class="notice" style="margin-bottom:12px">הנתונים נשמרים ' + mode + '. כדאי לייצא גיבוי מדי פעם.</p>';
     h += '<div class="cards">';
     h += '<div class="card viewcard"><h3>תצוגה</h3><p>איך המסך מסודר במכשיר הזה.</p><select id="viewSel2"><option value="auto">אוטומטית</option><option value="desktop">מחשב</option><option value="tablet">טאבלט</option><option value="phone">טלפון</option></select></div>';
     h += '<div class="card"><h3>ייבוא דפים מקובץ</h3><p>קובץ אקסל, CSV או PDF עם עמודת תאריך ועמודת דף. התאריך יכול להיות לועזי (15/11/2026) או עברי (ט"ו כסלו תשפ"ז). הדף יכול להיות דף אחד (ברכות ב) או טווח (ברכות ב-ה). לפני הייבוא מוצגת טבלה לבדיקה: אפשר לתקן תאריך, מסכת ודף, ולבחור לכל שורה דף חדש, חזרה חודשית, חזרה רבעונית או חזרה שנתית. דפים שכבר רשומים לא נדרסים. קובץ PDF סרוק (תמונה) אי אפשר לקרוא.</p><div class="row"><button class="btn primary" id="tImport">בחירת קובץ</button></div></div>';
     if (store.mode !== 'db') h += tracksCard();
     h += '<div class="card"><h3>גיבוי ושחזור</h3><p>שמירת כל הנתונים לקובץ גיבוי, או שחזור מקובץ גיבוי קודם.</p><div class="row"><button class="btn" id="tExport">ייצוא גיבוי</button><button class="btn" id="tRestore">שחזור מגיבוי</button></div></div>';
-    h += '<div class="card"><h3>נרמול כל הדפים</h3><p>פעולה זו תנרמל את כל הדפים הקיימים בעמודות "דף חדש", הסיכומים, השימורים והחזרות לפורמט אחיד עם גרשיים (למשל ברכות י"ב). מומלץ לייצא גיבוי לפני ההרצה.</p><div class="row"><button class="btn" id="tNorm">הרצת נרמול</button></div></div>';
-    h += '<div class="card"><h3>חישוב מחדש של השימור השבועי</h3><p>מחשב מחדש את עמודת "שימור שבועי/דו שבועי" בכל השבועות, לפי הסיכום השבועי והדו שבועי.</p><div class="row"><button class="btn" id="tRepair">חישוב מחדש</button></div></div>';
-    h += '<div class="card"><h3>חישוב מחדש של השימור החודשי</h3><p>בונה מחדש את "שימור חודשי" בכל החודשים שעברו, כולל דפים וחזרות שנרשמו בדיעבד. מעכשיו זה קורה לבד בכל שינוי בתאריך שעבר; הכפתור נועד לנתונים שנרשמו לפני העדכון.</p><div class="row"><button class="btn" id="tMonthly">חישוב מחדש</button></div></div>';
     h += '<div class="card"><h3>מצב המערכת</h3>' +
       '<div class="sysline"><span>החודש האחרון שעודכן בשימור החודשי</span><b>' + esc(S.sys.Z1 || '—') + '</b></div>' +
       '<div class="sysline"><span>החודש הבא יתחיל בתאריך</span><b>' + (S.sys.AA1 && E.inRange(+S.sys.AA1) ? fmtA(+S.sys.AA1) : '—') + '</b></div>' +
@@ -2647,21 +2653,6 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     if ($('tFrame')) bindTracksCard();
     $('tExport').onclick = exportJson;
     $('tRestore').onclick = function () { $('fileJson').click(); };
-    $('tNorm').onclick = function () {
-      confirmBox('נרמול כל הדפים', 'פעולה זו תנרמל את כל הדפים הקיימים לפורמט אחיד עם גרשיים.\nמומלץ לגבות לפני ההרצה!\n\nלהמשיך?', 'כן, לנרמל', function () {
-        E.RunNormalizeAll().then(function (res) { scheduleSave(); refreshAll();
-        showModal({ text: res.errors ? 'נרמול הסתיים. עודכנו ' + res.changed + ' תאים.\nנמצאו ' + res.errors + ' שגיאות - פורטו ביומן.' : 'נרמול הושלם בהצלחה. עודכנו ' + res.changed + ' תאים.', kind: res.errors ? 'warn' : '' });
-        });
-      });
-    };
-    $('tMonthly').onclick = function () {
-      confirmBox('חישוב מחדש של השימור החודשי', 'השימור החודשי ייבנה מחדש בכל החודשים שעברו.\nמומלץ לייצא גיבוי לפני כן.\n\nלהמשיך?', 'חישוב', function () {
-        setStatus('saving', 'מחשב מחדש…');
-        E.RebuildMonthly().then(function () { E.takeMsgs(); scheduleSave(true); refreshAll(); showModal({ text: 'השימור החודשי חושב מחדש.' }); },
-          function (e) { showModal({ kind: 'err', text: 'החישוב נכשל: ' + (e && e.message || e) }); });
-      });
-    };
-    $('tRepair').onclick = function () { E.RepairWeeklyShimur().then(function (n) { scheduleSave(); refreshAll(); showModal({ text: n ? 'עודכנו ' + n + ' שבועות.' : 'השימור כבר מעודכן בכל השבועות.' }); }); };
     var cl = $('tClearLog'); if (cl) cl.onclick = function () { PS().log = []; scheduleSave(); renderTools(); };
   }
   async function exportJson() {
@@ -2838,6 +2829,9 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     if (fresh) await E.initSys(new Date());
     var bootFixed = 0, flagNew = !fresh && !s.sys.repairedV1;
     if (flagNew) { bootFixed = await E.RepairWeeklyShimur(); s.sys.repairedV1 = true; }
+    // נרמול חד-פעמי של נתונים ישנים (במקום הכפתור "נרמול כל הדפים")
+    var normNew = !fresh && !s.sys.normV1;
+    if (normNew) { try { await E.RunNormalizeAll(); } catch (e) { console.error(e); } s.sys.normV1 = true; }
     E.takeDirty();
     todayRow = E.rowOfDate(new Date());
     $('loading').hidden = true; $('todaybar').hidden = false; $('sheetwrap').hidden = false;
@@ -2868,7 +2862,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
       setInterval(checkAcct, 30000);
       document.addEventListener('visibilitychange', function () { if (!document.hidden) checkAcct(); });
     }
-    if ((await E.MainGate(new Date())) || flagNew) scheduleSave(true);
+    if ((await E.MainGate(new Date())) || flagNew || normNew) scheduleSave(true);
     if (bootFixed) showModal({ text: 'תוקן השימור השבועי/דו שבועי ב-' + bootFixed + ' שבועות שבהם נשמרו ערכים שגויים.' });
     flushMsgs();
     document.querySelectorAll('#tabs button').forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.tab); }); });
@@ -2903,16 +2897,39 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   var T = window.__TAURI__;
   var inv = T && T.core && T.core.invoke;
   if(!inv){ return; }
-  try{ if(await inv('license_status')) return; }catch(e){ return; }
   var gate = document.getElementById('licGate');
-  gate.style.display = 'flex';
-  try{
-    if(await inv('license_mode') === 'usb')
-      document.getElementById('licMsg').textContent = 'התוכנה פועלת מדיסק און קי, וההפעלה תינעל על הדיסק הזה. הנתונים נשמרים עליו. התקשרו למוכר עם קוד הבקשה שלמטה כדי לקבל קוד הפעלה.';
-  }catch(e){}
-  try{ document.getElementById('licReq').textContent = await inv('get_request_code'); }
-  catch(e){ document.getElementById('licReq').textContent = '—'; document.getElementById('licErr').textContent = String(e && e.message || e); document.getElementById('licBtn').disabled = true; }
   var btn = document.getElementById('licBtn'), input = document.getElementById('licInput'), err = document.getElementById('licErr');
+  /* תקופת ניסיון (גרסת ניסיון בלבד): 30 יום בלי קוד. פס קטן בכותרת עם מספר הימים וכפתור הפעלה */
+  function trialPill(days){
+    var st = document.getElementById('status');
+    if(!st || document.getElementById('trialPill')) return;
+    var low = days <= 5;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'trialPill';
+    b.textContent = 'ניסיון: ' + (days === 1 ? 'יום אחרון' : 'עוד ' + days + ' ימים') + ' · הפעלה';
+    b.style.cssText = 'font:inherit;font-size:.8rem;font-weight:700;padding:4px 12px;border-radius:99px;cursor:pointer;white-space:nowrap;margin-inline-start:8px;'
+      + (low ? 'background:#fbe3e0;color:#9b2c20;border:1px solid #e7b9b3' : 'background:#fbf3df;color:#8a6414;border:1px solid #e3cf9b');
+    b.onclick = function(){ showGate(false, true); };
+    st.after(b);
+  }
+  var loaded = false;
+  async function showGate(expired, canClose){
+    gate.style.display = 'flex';
+    var cl = document.getElementById('licClose');
+    if(canClose && !cl){
+      cl = document.createElement('button'); cl.id = 'licClose'; cl.type = 'button'; cl.textContent = 'המשך בתקופת הניסיון';
+      cl.style.cssText = 'width:100%;margin-top:8px;padding:9px;font-size:14px;background:transparent;color:#1f6feb;border:1px solid #c9d3e3;border-radius:8px;cursor:pointer;';
+      cl.onclick = function(){ gate.style.display = 'none'; };
+      btn.after(cl);
+    }
+    if(expired) document.getElementById('licMsg').innerHTML = '<b style="color:#2b2a24">תקופת הניסיון של 30 יום הסתיימה.</b><br>הנתונים שלך שמורים. כדי להמשיך, התקשרו למוכר עם קוד הבקשה שלמטה וקבלו קוד הפעלה.';
+    if(loaded) return; loaded = true;
+    try{
+      if(!expired && await inv('license_mode') === 'usb')
+        document.getElementById('licMsg').textContent = 'התוכנה פועלת מדיסק און קי, וההפעלה תינעל על הדיסק הזה. הנתונים נשמרים עליו. התקשרו למוכר עם קוד הבקשה שלמטה כדי לקבל קוד הפעלה.';
+    }catch(e){}
+    try{ document.getElementById('licReq').textContent = await inv('get_request_code'); }
+    catch(e){ document.getElementById('licReq').textContent = '—'; err.textContent = String(e && e.message || e); btn.disabled = true; }
+  }
   async function tryActivate(){
     err.textContent = '';
     var code = (input.value||'').trim();
@@ -2924,6 +2941,17 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   }
   btn.onclick = tryActivate;
   input.addEventListener('keydown', function(e){ if(e.key==='Enter') tryActivate(); });
+
+  var info = null;
+  try{ info = await inv('license_info'); }catch(e){ info = null; }
+  if(info){
+    if(info.licensed) return;
+    if(info.trial){ trialPill(+info.days_left || 0); return; }
+    showGate(!!info.expired, false);
+    return;
+  }
+  try{ if(await inv('license_status')) return; }catch(e){ return; }
+  showGate(false, false);
 })();
 </script>
 </body></html>
