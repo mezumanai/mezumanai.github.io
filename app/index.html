@@ -165,6 +165,7 @@ table.t input:focus, table.t select:focus { border-color: var(--accent); backgro
 table.t .w-daf { min-width: 130px; }
 table.t input.w-n { min-width: 0; width: 58px; }
 table.t .w-m { min-width: 120px; }
+html[data-view="tablet"] #chovotT .w-m { min-width: 96px; }
 .tbl-center { display: flex; justify-content: center; }
 .tbl-card { max-width: 100%; overflow-x: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 6px 20px rgba(18, 32, 52, .08); }
 .tbl-card table.t { min-width: 0; }
@@ -257,8 +258,11 @@ table.t td.yt.done { color: var(--ok); }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
 /* ===== תצוגה: מחשב / טאבלט / טלפון (גרסת האינטרנט) ===== */
-.viewsel { display: none; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
-html.web .viewsel { display: flex; }
+.viewsel { display: flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
+html[data-view="phone"] header .viewsel { display: none; }
+.viewcard { display: none; }
+html[data-view="phone"] .viewcard { display: block; }
+.viewcard select { font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); min-height: 44px; width: 100%; }
 .viewsel select { font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); min-height: 32px; }
 nav.tabs .ts { display: none; }
 .dt2 { display: flex; flex-direction: column; line-height: 1.25; text-align: right; }
@@ -291,6 +295,10 @@ html[data-view="phone"] nav.tabs button[aria-selected="true"] { border-top-color
 html[data-view="phone"] nav.tabs .tl { display: none; }
 html[data-view="phone"] nav.tabs .ts { display: inline; }
 html[data-view="phone"] main { padding-bottom: 64px; }
+@media (min-width: 600px) {
+  html[data-view="phone"] #app { max-width: 560px; width: 100%; margin-inline: auto; border-inline: 1px solid var(--line); background: var(--bg); }
+  html[data-view="phone"] nav.tabs { right: auto; left: 50%; width: 560px; transform: translateX(-50%); border-inline: 1px solid var(--line); }
+}
 html[data-view="phone"] footer.copy { display: none; }
 .phone-day { flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
 .pd-nav { background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 12px; display: flex; align-items: center; gap: 8px; }
@@ -2174,10 +2182,11 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   var selRow = 0, todayRow = 0;
   // ---------- תצוגה: מחשב / טאבלט / טלפון ----------
   var VIEW = 'desktop', pRow = 0;
-  function viewPref() { if (E.isTauri()) return 'desktop'; var v = lsGet('mz-view'); return v === 'desktop' || v === 'tablet' || v === 'phone' ? v : 'auto'; }
+  function viewPref() { var v = lsGet('mz-view'); return v === 'desktop' || v === 'tablet' || v === 'phone' ? v : 'auto'; }
   function calcView() {
     var p = viewPref(); if (p !== 'auto') return p;
-    var w = window.innerWidth;
+    var w = window.innerWidth, h = window.innerHeight;
+    if (h < 500 && w < 1000) return 'phone';
     return w < 700 ? 'phone' : w < 1100 ? 'tablet' : 'desktop';
   }
   var TAB_LABELS = { 3: 'דף חדש', 4: 'בפנים', 5: 'סיכום 8 פעמים', 6: 'סיכום פעם אחת', 9: 'שימור שבועי/ דו שבועי', 10: 'שימור חודשי', 11: 'חזרה חודשית', 12: 'חזרה רבעונית', 13: 'חזרה שנתית' };
@@ -2399,6 +2408,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     VIEW = v;
     document.documentElement.dataset.view = v;
     var sel = $('viewSel'); if (sel) sel.value = viewPref();
+    var sel2 = $('viewSel2'); if (sel2) sel2.value = viewPref();
     if (!changed || !$('sheetwrap') || $('sheetwrap').hidden) return changed;
     setupGrid();
     if (v === 'phone') { pRow = pRow || todayRow; renderPhone(); }
@@ -2616,6 +2626,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     var h = '<h2>כלים וגיבוי</h2><p class="lead">ייבוא דפים מאקסל או PDF, גיבוי ושחזור, ופעולות תחזוקה.</p>';
     if (store.mode !== 'db') h += '<p class="notice" style="margin-bottom:12px">הנתונים נשמרים ' + mode + '. כדאי לייצא גיבוי מדי פעם.</p>';
     h += '<div class="cards">';
+    h += '<div class="card viewcard"><h3>תצוגה</h3><p>איך המסך מסודר במכשיר הזה.</p><select id="viewSel2"><option value="auto">אוטומטית</option><option value="desktop">מחשב</option><option value="tablet">טאבלט</option><option value="phone">טלפון</option></select></div>';
     h += '<div class="card"><h3>ייבוא דפים מקובץ</h3><p>קובץ אקסל, CSV או PDF עם עמודת תאריך ועמודת דף. התאריך יכול להיות לועזי (15/11/2026) או עברי (ט"ו כסלו תשפ"ז). הדף יכול להיות דף אחד (ברכות ב) או טווח (ברכות ב-ה). לפני הייבוא מוצגת טבלה לבדיקה: אפשר לתקן תאריך, מסכת ודף, ולבחור לכל שורה דף חדש, חזרה חודשית, חזרה רבעונית או חזרה שנתית. דפים שכבר רשומים לא נדרסים. קובץ PDF סרוק (תמונה) אי אפשר לקרוא.</p><div class="row"><button class="btn primary" id="tImport">בחירת קובץ</button></div></div>';
     if (store.mode !== 'db') h += tracksCard();
     h += '<div class="card"><h3>גיבוי ושחזור</h3><p>שמירת כל הנתונים לקובץ גיבוי, או שחזור מקובץ גיבוי קודם.</p><div class="row"><button class="btn" id="tExport">ייצוא גיבוי</button><button class="btn" id="tRestore">שחזור מגיבוי</button></div></div>';
@@ -2630,6 +2641,8 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     h += '<div class="card" style="grid-column:1/-1"><h3>יומן פריטים פגומים</h3><p>פריטים שלא ניתן היה לפרק לדפים בזמן בניית השימור השבועי.</p><pre>' + (S.log.length ? esc(S.log.slice(-60).join('\n')) : 'אין רשומות') + '</pre>' + (S.log.length ? '<div class="row"><button class="btn" id="tClearLog">ניקוי היומן</button></div>' : '') + '</div>';
     h += '</div>';
     $('toolsPad').innerHTML = h;
+    $('viewSel2').value = viewPref();
+    $('viewSel2').onchange = function (e) { lsSet('mz-view', e.target.value); applyView(); };
     $('tImport').onclick = function () { $('fileXlsm').click(); };
     if ($('tFrame')) bindTracksCard();
     $('tExport').onclick = exportJson;
