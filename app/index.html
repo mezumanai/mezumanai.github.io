@@ -770,6 +770,12 @@ var IMPORTER = (function () {
     rels.replace(/<Relationship [^>]*?Id="([^"]+)"[^>]*?Target="([^"]+)"/g, function (m, id, tg) { relMap[id] = tg; });
     rels.replace(/<Relationship [^>]*?Target="([^"]+)"[^>]*?Id="([^"]+)"/g, function (m, tg, id) { relMap[id] = tg; });
     var first = wb.match(/<sheet [^>]*?r:id="([^"]+)"/), path = 'xl/worksheets/sheet1.xml';
+    // קובץ האקסל הישן של מאה-זומנים: קוראים את הגיליון "מה לומדים היום בכולל" ולא את הגיליון הראשון
+    var oldMz = false;
+    wb.replace(/<sheet [^>]*?>/g, function (tag) {
+      var nm = (tag.match(/ name="([^"]*)"/) || [])[1], id = (tag.match(/ r:id="([^"]+)"/) || [])[1];
+      if (!oldMz && nm && unesc(nm).trim() === OLD_MZ_SHEET && id && relMap[id]) { oldMz = true; first = [null, id]; }
+    });
     if (first && relMap[first[1]]) path = 'xl/' + relMap[first[1]].replace(/^\/?xl\//, '').replace(/^\//, '');
     if (!files[path]) throw new Error('לא נמצא גיליון בקובץ');
     var shared = [];
@@ -777,7 +783,8 @@ var IMPORTER = (function () {
       var ss = dec(files['xl/sharedStrings.xml']), re1 = /<si>([\s\S]*?)<\/si>/g, m1;
       while ((m1 = re1.exec(ss))) shared.push((m1[1].replace(/<rPh[\s\S]*?<\/rPh>/g, '').match(/<t[^>]*>([\s\S]*?)<\/t>/g) || []).map(function (x) { return unesc(x.replace(/<[^>]+>/g, '')); }).join(''));
     }
-    var xml = dec(files[path]), rows = {}, re = /<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, m;
+    // בקובץ הישן קוראים רק תאריך (A), דף חדש (C) והחזרות (K, L, M) — שאר העמודות מחושבות
+    var xml = dec(files[path]), rows = {}, re = oldMz ? /<c r="([ACKLM])(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g : /<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, m;
     while ((m = re.exec(xml))) {
       if (!m[4]) continue;
       var c = colNum(m[1]), r = +m[2], t = (m[3].match(/ t="(\w+)"/) || [])[1], v;
@@ -785,7 +792,29 @@ var IMPORTER = (function () {
       else { var vm = m[4].match(/<v>([\s\S]*?)<\/v>/); if (!vm) continue; v = unesc(vm[1]); if (t === 's') v = shared[+v] || ''; }
       (rows[r] = rows[r] || {})[c] = { v: String(v).trim(), isNum: !t || t === 'n' };
     }
+    if (oldMz) Object.defineProperty(rows, 'oldMz', { value: true });
     return rows;
+  }
+  var OLD_MZ_SHEET = 'מה לומדים היום בכולל';
+  var OLD_MZ_COLS = { 3: 'דף חדש', 11: 'חזרה חודשית', 12: 'חזרה רבעונית', 13: 'חזרה שנתית' };
+  // קובץ מאה-זומנים הישן: שורה לכל יום, תאריך בעמודה A. כל עמודה נכנסת למקומה; תא עם כמה דפים (מופרדים בפסיק) — כל דף בנפרד
+  function parseOldMz(rows) {
+    var items = [];
+    Object.keys(rows).map(Number).sort(function (a, b) { return a - b; }).forEach(function (r) {
+      if (r < 3) return;
+      var row = rows[r], dt = asDate(row[1]);
+      if (!dt) return;
+      [3, 11, 12, 13].forEach(function (c) {
+        var cell = row[c];
+        if (!cell || cell.v === '' || cell.isNum) return;
+        String(cell.v).split(',').map(function (t) { return t.trim(); }).filter(Boolean).forEach(function (t) {
+          var p = parseDaf(t);
+          items.push({ line: r, date: dt, partial: null, rawDate: row[1] ? row[1].v : '', type: OLD_MZ_COLS[c],
+            m: p ? p.m : t, a: p ? p.a : 0, b: p ? p.b : 0, known: !!(p && p.known), noM: false, rawDaf: t });
+        });
+      });
+    });
+    return { items: items, startYear: 0, masechet: '' };
   }
   function readCsv(text) {
     text = text.replace(/^\uFEFF/, '');
@@ -1139,6 +1168,7 @@ var IMPORTER = (function () {
     return out;
   }
   function parseAny(rows) {
+    if (rows.oldMz) return parseOldMz(rows);
     var first;
     try { var res = parse(rows); if (res.items.length) return res; } catch (e) { first = e; }
     try { var r2 = parse(flipRows(rows)); if (r2.items.length) return r2; } catch (e) { }
