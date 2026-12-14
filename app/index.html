@@ -227,6 +227,11 @@ table.t td.yt.done { color: var(--ok); }
 .tpanel.fold { padding-block: 8px; }
 .tpanel.fold h3 { font-size: 1.05rem; }
 html[data-view="phone"] .tpanel { display: none !important; }
+.themerow.first { border-top: 0; padding-top: 0; }
+html[data-view="phone"] .setcard { order: -1; }
+.syssec { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
+.syssec > b { display: block; color: var(--ink); font-size: .95rem; margin-bottom: 4px; }
+.syssec p { font-size: inherit; }
 .themerow { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; }
 .card p.themenote { font-size: .8rem; margin-top: -4px; }
 .themebtns { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -432,7 +437,6 @@ html.mm-on .pd-card { border: 3px solid #b5452f; }
         <h1>מְזֻמָּנַי</h1>
         <span class="sub">הלימוד · השימור · הדפים שלי</span>
       </div>
-      <label class="viewsel">תצוגה <select id="viewSel"><option value="auto">אוטומטית</option><option value="desktop">מחשב</option><option value="tablet">טאבלט</option><option value="phone">טלפון</option></select></label>
       <div class="status" id="status" data-s="idle"><span class="dot"></span><span id="statusText">טוען…</span></div>
     </div>
     <nav class="tabs" role="tablist" id="tabs">
@@ -2251,6 +2255,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   var selRow = 0, todayRow = 0;
   // ---------- תצוגה: מחשב / טאבלט / טלפון ----------
   var VIEW = 'desktop', pRow = 0;
+  function bindViewButtons() { var cur = viewPref(); document.querySelectorAll('[data-view-pick]').forEach(function (b) { b.classList.toggle('primary', b.dataset.viewPick === cur); b.onclick = function () { lsSet('mz-view', b.dataset.viewPick); applyView(); bindViewButtons(); }; }); }
   function tpOn() { return lsGet('mz-tpanel') === '1'; }
   function bindTpButtons() { var cur = tpOn() ? '1' : '0'; document.querySelectorAll('[data-tp-pick]').forEach(function (b) { b.classList.toggle('primary', b.dataset.tpPick === cur); b.onclick = function () { lsSet('mz-tpanel', b.dataset.tpPick); bindTpButtons(); renderToday(); }; }); }
   function themePref() { var t = lsGet('mz-theme'); return t === 'dark' || t === 'light' ? t : 'auto'; }
@@ -2522,8 +2527,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     var v = calcView(), changed = v !== VIEW;
     VIEW = v;
     document.documentElement.dataset.view = v;
-    var sel = $('viewSel'); if (sel) sel.value = viewPref();
-    var sel2 = $('viewSel2'); if (sel2) sel2.value = viewPref();
+    bindViewButtons();
     if (!changed || !$('sheetwrap') || $('sheetwrap').hidden) return changed;
     setupGrid();
     if (v === 'phone') { pRow = pRow || todayRow; renderPhone(); }
@@ -2741,24 +2745,25 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     var h = '<h2>כלים וגיבוי</h2><p class="lead">ייבוא דפים מאקסל או PDF, גיבוי ושחזור.</p>';
     if (store.mode !== 'db') h += '<p class="notice" style="margin-bottom:12px">הנתונים נשמרים ' + mode + '. כדאי לייצא גיבוי מדי פעם.</p>';
     h += '<div class="cards">';
-    h += '<div class="card viewcard"><h3>תצוגה</h3><p>איך המסך מסודר במכשיר הזה.</p><select id="viewSel2"><option value="auto">אוטומטית</option><option value="desktop">מחשב</option><option value="tablet">טאבלט</option><option value="phone">טלפון</option></select></div>';
     h += '<div class="card"><h3>ייבוא דפים מקובץ</h3><p>קובץ אקסל, CSV או PDF עם עמודת תאריך ועמודת דף. התאריך יכול להיות לועזי (15/11/2026) או עברי (ט"ו כסלו תשפ"ז). הדף יכול להיות דף אחד (ברכות ב) או טווח (ברכות ב-ה). לפני הייבוא מוצגת טבלה לבדיקה: אפשר לתקן תאריך, מסכת ודף, ולבחור לכל שורה דף חדש, חזרה חודשית, חזרה רבעונית או חזרה שנתית. דפים שכבר רשומים לא נדרסים. קובץ PDF סרוק (תמונה) אי אפשר לקרוא.</p><div class="row"><button class="btn primary" id="tImport">בחירת קובץ</button></div></div>';
     if (store.mode !== 'db') h += tracksCard();
     h += '<div class="card"><h3>גיבוי ושחזור</h3><p>שמירת כל הנתונים לקובץ גיבוי, או שחזור מקובץ גיבוי קודם.</p><div class="row"><button class="btn" id="tExport">ייצוא גיבוי</button><button class="btn" id="tRestore">שחזור מגיבוי</button></div></div>';
-    h += '<div class="card"><h3>מצב המערכת</h3>' +
-      '<div class="sysline"><span>החודש האחרון שעודכן בשימור החודשי</span><b>' + esc(S.sys.Z1 || '—') + '</b></div>' +
-      '<div class="sysline"><span>החודש הבא יתחיל בתאריך</span><b>' + (S.sys.AA1 && E.inRange(+S.sys.AA1) ? fmtA(+S.sys.AA1) : '—') + '</b></div>' +
-      '<div class="sysline"><span>מקום שמירה</span><b>' + mode + '</b></div>' +
-      '<p>השימור החודשי מתעדכן לבד בכל פתיחה ובכל שעה, כשמתחיל חודש עברי חדש.</p>' +
+    h += '<div class="card setcard"><h3>הגדרות</h3>' +
+      '<div class="themerow first"><b>תצוגה</b><div class="themebtns"><button class="btn" data-view-pick="auto">אוטומטית</button><button class="btn" data-view-pick="desktop">מחשב</button><button class="btn" data-view-pick="tablet">טאבלט</button><button class="btn" data-view-pick="phone">טלפון</button></div></div>' +
+      '<p class="themenote">"אוטומטית" — לפי גודל המסך.</p>' +
       '<div class="themerow"><b>מראה</b><div class="themebtns"><button class="btn" data-theme-pick="auto">אוטומטי</button><button class="btn" data-theme-pick="light">☀ בהיר</button><button class="btn" data-theme-pick="dark">🌙 כהה</button></div></div>' +
       '<p class="themenote">"אוטומטי" — לפי ההגדרה של ווינדוס.</p>' +
       '<div class="themerow"><b>חלון "מה לומדים היום"</b><div class="themebtns"><button class="btn" data-tp-pick="1">מוצג</button><button class="btn" data-tp-pick="0">מוסתר</button></div></div>' +
-      '<p class="themenote">חלון מעל הטבלה עם הלימוד של היום. לחיצה על "לא נלמד" פותחת חוב.</p></div>';
+      '<p class="themenote">חלון מעל הטבלה עם הלימוד של היום. לחיצה על "לא נלמד" פותחת חוב.</p>' +
+      '<div class="syssec"><b>מצב המערכת</b>' +
+      '<div class="sysline"><span>החודש האחרון שעודכן בשימור החודשי</span><b>' + esc(S.sys.Z1 || '—') + '</b></div>' +
+      '<div class="sysline"><span>החודש הבא יתחיל בתאריך</span><b>' + (S.sys.AA1 && E.inRange(+S.sys.AA1) ? fmtA(+S.sys.AA1) : '—') + '</b></div>' +
+      '<div class="sysline"><span>מקום שמירה</span><b>' + mode + '</b></div>' +
+      '<p>השימור החודשי מתעדכן לבד בכל פתיחה ובכל שעה, כשמתחיל חודש עברי חדש.</p></div></div>';
     h += '<div class="card" style="grid-column:1/-1"><h3>יומן פריטים פגומים</h3><p>פריטים שלא ניתן היה לפרק לדפים בזמן בניית השימור השבועי.</p><pre>' + (S.log.length ? esc(S.log.slice(-60).join('\n')) : 'אין רשומות') + '</pre>' + (S.log.length ? '<div class="row"><button class="btn" id="tClearLog">ניקוי היומן</button></div>' : '') + '</div>';
     h += '</div>';
     $('toolsPad').innerHTML = h;
-    $('viewSel2').value = viewPref();
-    $('viewSel2').onchange = function (e) { lsSet('mz-view', e.target.value); applyView(); };
+    bindViewButtons();
     $('tImport').onclick = function () { $('fileXlsm').click(); };
     if ($('tFrame')) bindTracksCard();
     $('tExport').onclick = exportJson;
@@ -2949,8 +2954,6 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     $('loading').hidden = true; $('todaybar').hidden = false; $('sheetwrap').hidden = false;
     if (!E.isTauri()) document.documentElement.classList.add('web');
     VIEW = calcView(); document.documentElement.dataset.view = VIEW;
-    $('viewSel').value = viewPref();
-    $('viewSel').onchange = function (e) { lsSet('mz-view', e.target.value); applyView(); };
     renderToday(); setupGrid(); bindGrid(); bindFiles(); bindPhone();
     pRow = 0;
     scrollToRow(todayRow, 1);
