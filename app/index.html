@@ -2865,7 +2865,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   var DG_SYM = [['debt', 'חוב לא נכון'], ['row', 'שורה או תאריך לא נכונים'], ['lost', 'הנתונים נעלמו'], ['lic', 'רישיון'], ['open', 'התוכנה לא נפתחת או נתקעת'], ['other', 'אחר']];
   var dgSt = null;
   function openDiag() {
-    dgSt = { sym: {}, text: '', imgs: [] };
+    dgSt = { sym: {}, inf: {}, text: '', imgs: [] };
     var root = $('modalRoot');
     root.innerHTML = '<div class="modal-bg" id="dgBg"><div class="modal" role="dialog" aria-modal="true" style="width:min(640px,100%);max-height:92vh;overflow:auto">' +
       '<h4>דוח תקלה</h4>' +
@@ -2984,33 +2984,90 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   }
   function dgChecks(D) {
     var out = [], C = D.client;
-    function add(lv, tags, title, detail) { out.push({ lv: lv, tags: tags, title: title, detail: detail || '' }); }
+    function add(id, lv, tags, title, detail, p) { out.push({ id: id, lv: lv, tags: tags, title: title, detail: detail || '', p: p || {} }); }
     if (D.lic) {
-      if (D.lic.error) add('bad', ['lic', 'open'], 'בדיקת הרישיון נכשלה', D.lic.error);
-      else if (D.lic.licensed) add('ok', ['lic'], 'התוכנה מופעלת ברישיון' + (D.licMode === 'usb' ? ' (דיסק און קי)' : ''));
-      else if (D.lic.trial) add(D.lic.daysLeft <= 5 ? 'warn' : 'ok', ['lic'], 'תקופת ניסיון: נשארו ' + D.lic.daysLeft + ' ימים');
-      else if (D.lic.expired) add('bad', ['lic', 'open'], 'תקופת הניסיון הסתיימה ואין רישיון');
-      else add('warn', ['lic'], 'אין רישיון ואין תקופת ניסיון');
+      if (D.lic.error) add('licError', 'bad', ['lic', 'open'], 'בדיקת הרישיון נכשלה', D.lic.error);
+      else if (D.lic.licensed) add('licOk', 'ok', ['lic'], 'התוכנה מופעלת ברישיון' + (D.licMode === 'usb' ? ' (דיסק און קי)' : ''));
+      else if (D.lic.trial) add(D.lic.daysLeft <= 5 ? 'trialSoon' : 'trialOk', D.lic.daysLeft <= 5 ? 'warn' : 'ok', ['lic'], 'תקופת ניסיון: נשארו ' + D.lic.daysLeft + ' ימים', '', { n: D.lic.daysLeft });
+      else if (D.lic.expired) add('licExpired', 'bad', ['lic', 'open'], 'תקופת הניסיון הסתיימה ואין רישיון');
+      else add('licNone', 'warn', ['lic'], 'אין רישיון ואין תקופת ניסיון');
     }
     if (D.storage) {
-      if (D.storage.error) add('bad', ['lost', 'open'], 'קריאת קובץ הנתונים נכשלה', D.storage.error);
-      else if (D.storage.parseOk === false) add('bad', ['lost', 'open'], 'קובץ הנתונים פגום', D.storage.parseError);
-      else if (!D.storage.bytes) add('warn', ['lost'], 'קובץ הנתונים ריק או לא קיים', 'ייתכן שהנתונים נשמרו תחת משתמש ווינדוס אחר. אפשר לשחזר מגיבוי');
+      if (D.storage.error) add('storeErr', 'bad', ['lost', 'open'], 'קריאת קובץ הנתונים נכשלה', D.storage.error);
+      else if (D.storage.parseOk === false) add('storeBad', 'bad', ['lost', 'open'], 'קובץ הנתונים פגום', D.storage.parseError);
+      else if (!D.storage.bytes) add('storeEmpty', 'warn', ['lost'], 'קובץ הנתונים ריק או לא קיים', 'ייתכן שהנתונים נשמרו תחת משתמש ווינדוס אחר. אפשר לשחזר מגיבוי');
     }
-    if (D.store.mode === 'none') add('bad', ['lost', 'open'], 'אין מקום לשמור נתונים', 'הדפדפן חוסם שמירה');
-    else if (D.store.mode === 'local') add('warn', ['lost'], 'הנתונים נשמרים בדפדפן הזה בלבד', 'ניקוי הדפדפן מוחק אותם');
+    if (D.store.mode === 'none') add('storeNone', 'bad', ['lost', 'open'], 'אין מקום לשמור נתונים', 'הדפדפן חוסם שמירה');
+    else if (D.store.mode === 'local') add('storeLocal', 'warn', ['lost'], 'הנתונים נשמרים בדפדפן הזה בלבד', 'ניקוי הדפדפן מוחק אותם');
     var cn = C.cells.C || 0;
-    if (!cn && !C.nosaf) add('warn', ['lost'], 'הלוח ריק: אין דפים מסומנים ואין לימוד נוסף');
-    if (C.today && C.today.month && C.sys && C.sys.Z1 && String(C.sys.Z1).indexOf(C.today.month) < 0) add('warn', ['debt', 'row'], 'השימור החודשי לא עודכן לחודש הנוכחי', 'עודכן לאחרונה: ' + C.sys.Z1 + ' · היום: ' + C.today.heb);
-    else if (C.sys && C.sys.Z1) add('ok', ['debt', 'row'], 'השימור החודשי מעודכן', String(C.sys.Z1));
-    if (C.debts.badRow) add('bad', ['debt'], C.debts.badRow + ' חובות על שורה שלא קיימת בלוח');
-    if (C.debts.overPaid) add('bad', ['debt'], C.debts.overPaid + ' חובות שנפרעו יותר מהנדרש');
-    if (D.debtErr) add('bad', ['debt'], 'חישוב החובות נכשל', D.debtErr);
-    if (C.log) add('warn', ['row', 'debt'], C.log + ' פריטים פגומים ביומן', C.logTail.slice(-3).join('\n'));
-    if (C.errors.length) add('warn', ['open', 'other', 'debt', 'row', 'lost', 'lic'], C.errors.length + ' הודעות שגיאה או אזהרה מאז שהתוכנה נפתחה', C.errors.slice(-3).map(function (e) { return e.k + ': ' + e.m; }).join('\n'));
+    if (!cn && !C.nosaf && !(D.storage && !D.storage.bytes)) add('boardEmpty', 'warn', ['lost'], 'הלוח ריק: אין דפים מסומנים ואין לימוד נוסף');
+    // Z1 = החודש האחרון שהוקפא (החודש שהסתיים), AA1 = השורה שבה מתחיל החודש הנוכחי
+    var aa = +(C.sys && C.sys.AA1), mOk = null, prevM = null, curM = null;
+    try { if (C.today && E.inRange(C.today.row) && E.inRange(aa)) { curM = E.hebParts(C.today.row).m; mOk = aa <= C.today.row && E.hebParts(aa).m === curM && C.today.row - aa < 31; if (E.inRange(aa - 1)) prevM = E.hebParts(aa - 1).m; } } catch (e) { mOk = null; }
+    if (mOk === false || (mOk && prevM && C.sys.Z1 && String(C.sys.Z1).indexOf(prevM) < 0 && String(C.sys.Z1).indexOf(curM) < 0)) add('monthStale', 'warn', ['debt', 'row'], 'השימור החודשי לא עודכן', 'החודש האחרון שנסגר: ' + (C.sys.Z1 || '—') + ' · החודש הנוכחי מתחיל בשורה ' + (aa || '—') + ' · היום: ' + C.today.heb + ' (שורה ' + C.today.row + ')');
+    else if (mOk) add('monthOk', 'ok', ['debt', 'row'], 'השימור החודשי מעודכן', 'החודש האחרון שנסגר: ' + C.sys.Z1 + ' · החודש הנוכחי: ' + curM);
+    if (C.debts.badRow) add('debtBadRow', 'bad', ['debt'], C.debts.badRow + ' חובות על שורה שלא קיימת בלוח');
+    if (C.debts.overPaid) add('debtOver', 'bad', ['debt'], C.debts.overPaid + ' חובות שנפרעו יותר מהנדרש');
+    if (D.debtErr) add('debtErr', 'bad', ['debt'], 'חישוב החובות נכשל', D.debtErr);
+    if (C.log) add('badLog', 'warn', ['row', 'debt'], C.log + ' פריטים פגומים ביומן', C.logTail.slice(-3).join('\n'), { n: C.log });
+    if (C.errors.length) add('clientErrors', 'warn', ['open', 'other', 'debt', 'row', 'lost', 'lic'], C.errors.length + ' הודעות שגיאה או אזהרה מאז שהתוכנה נפתחה', C.errors.slice(-3).map(function (e) { return e.k + ': ' + e.m; }).join('\n'));
     var rank = { bad: 0, warn: 1, ok: 2 };
-    out.forEach(function (c) { c.hit = c.tags.some(function (t) { return dgSt.sym[t]; }); });
+    out.forEach(function (c) { c.hit = c.tags.some(function (t) { return dgSt.sym[t] || dgSt.inf[t]; }); });
     return out.sort(function (a, b) { return (b.hit - a.hit) || (rank[a.lv] - rank[b.lv]); });
+  }
+  // מילון תקלות מוכרות: הסבר וצעדים ללקוח. show:'hit' = רק אם קשור למה שהלקוח סימן או כתב
+  var DG_KB = {
+    licError: { t: 'בדיקת הרישיון נכשלה', why: 'התוכנה לא הצליחה לקרוא את קובץ הרישיון.', steps: ['סוגרים את מְזֻמָּנַי ופותחים שוב.', 'אם זה חוזר: פונים למוכר ושולחים לו את הדוח.'] },
+    licExpired: { t: 'תקופת הניסיון הסתיימה', why: 'עברו 30 יום ואין קוד הפעלה. הנתונים שלך שמורים.', steps: ['בחלון ההפעלה מופיע "קוד בקשה". שולחים אותו למוכר.', 'המוכר שולח קוד הפעלה. מזינים אותו בחלון ולוחצים "הפעלה".'] },
+    licNone: { t: 'התוכנה לא מופעלת', why: 'אין רישיון ואין תקופת ניסיון.', steps: ['פונים למוכר עם "קוד הבקשה" שמופיע בחלון ההפעלה.'], show: 'hit' },
+    trialSoon: { t: 'נשארו {n} ימים לתקופת הניסיון', why: 'כשהתקופה תיגמר, יהיה צריך קוד הפעלה כדי להמשיך.', steps: ['פונים למוכר עכשיו, עם "קוד הבקשה" שמופיע בחלון ההפעלה.'] },
+    storeErr: { t: 'קובץ הנתונים לא נקרא', why: 'התוכנה לא הצליחה לפתוח את הקובץ שבו נשמרים הדפים.', steps: ['לא מסמנים דפים חדשים לפני שזה נפתר.', 'סוגרים את מְזֻמָּנַי ופותחים שוב.', 'אם זה חוזר: "כלים וגיבוי" ← "שחזור מגיבוי", ובוחרים את קובץ הגיבוי האחרון.'], act: 'tools' },
+    storeBad: { t: 'קובץ הנתונים פגום', why: 'הקובץ נשמר חלקית, למשל בגלל כיבוי פתאומי של המחשב.', steps: ['לא מסמנים דפים חדשים.', '"כלים וגיבוי" ← "שחזור מגיבוי", ובוחרים את קובץ הגיבוי האחרון.', 'שולחים את הדוח לתמיכה.'], act: 'tools' },
+    storeEmpty: { t: 'אין נתונים שמורים במחשב', why: 'אם היו לך דפים מסומנים, כנראה התוכנה הותקנה מחדש או נפתחה ממשתמש ווינדוס אחר.', steps: ['אם עברת משתמש ווינדוס: נכנסים עם המשתמש הקודם.', 'או: "כלים וגיבוי" ← "שחזור מגיבוי". קבצי הגיבוי נקראים "מזומני-גיבוי-…" ונמצאים בתיקיית "הורדות".'], act: 'tools' },
+    boardEmpty: { t: 'הלוח ריק', why: 'אין דפים מסומנים ואין לימוד נוסף.', steps: ['אם זה לוח חדש: זה תקין.', 'אם היו נתונים: "כלים וגיבוי" ← "שחזור מגיבוי", ובוחרים את קובץ הגיבוי האחרון מתיקיית "הורדות".'], act: 'tools', show: 'hit' },
+    storeNone: { t: 'הדפדפן לא מאפשר לשמור נתונים', why: 'כנראה גלישה בסתר, או הגדרה שחוסמת שמירה.', steps: ['פותחים את האתר בחלון רגיל, לא בגלישה בסתר.', 'או מתקינים את התוכנה במחשב.'] },
+    storeLocal: { t: 'הנתונים שמורים רק בדפדפן הזה', why: 'ניקוי היסטוריה או החלפת דפדפן מוחקים אותם.', steps: ['"כלים וגיבוי" ← "ייצוא גיבוי", ושומרים את הקובץ במקום בטוח.', 'חוזרים על זה מדי פעם.'], act: 'tools', show: 'hit' },
+    monthStale: { t: 'השימור החודשי לא עודכן לחודש הזה', why: 'העדכון קורה כשהתוכנה נפתחת בחודש חדש.', steps: ['סוגרים את מְזֻמָּנַי ופותחים שוב.', 'אם זה לא התעדכן: שולחים את הדוח לתמיכה.'] },
+    debtBadRow: { t: 'יש חובות על שורות שלא קיימות', why: 'כנראה נשארו מלוח קודם או מייבוא.', steps: ['שולחים את הדוח לתמיכה.'] },
+    debtOver: { t: 'יש חובות שנפרעו יותר מהנדרש', why: 'החוב סומן כנפרע כמה פעמים.', steps: ['בלשונית "חובות" בודקים את החובות שמסומנים כנפרעו.', 'אם לא ברור: שולחים את הדוח לתמיכה.'], act: 'chovot' },
+    debtErr: { t: 'חישוב החובות נכשל', why: 'יש נתון שהתוכנה לא מצליחה לקרוא.', steps: ['שולחים את הדוח לתמיכה.'] },
+    badLog: { t: 'יש {n} פריטים שלא נקלטו', why: 'בזמן בניית השימור השבועי היו פריטים שלא הצליחו להתפרק לדפים, למשל שם מסכת עם שגיאת כתיב.', steps: ['"כלים וגיבוי" ← "יומן פריטים פגומים" ← רואים אילו שורות.', 'מתקנים את השורות בטבלה.'], act: 'tools', show: 'hit' }
+  };
+  function dgInfer(text) {
+    var t = String(text || ''), out = {};
+    [['debt', /חוב|נפרע|סימון/], ['row', /תאריך|שורה|דף לא|דף שגוי|מסכת|לוח/], ['lost', /נעלמ|נמחק|ריק|איבדתי|חסר/], ['lic', /רישיון|רשיון|קוד|הפעלה|ניסיון|נעול/], ['open', /לא נפתח|נתקע|קופא|תקוע|מסך לבן|לא עולה/]]
+      .forEach(function (x) { if (x[1].test(t)) out[x[0]] = true; });
+    return out;
+  }
+  function dgFindings(checks) {
+    var out = [];
+    checks.forEach(function (c) {
+      var kb = DG_KB[c.id]; if (!kb || c.lv === 'ok') return;
+      if (kb.show === 'hit' && !c.hit) return;
+      var fill = function (x) { return String(x).replace(/\{(\w+)\}/g, function (m, k) { return c.p[k] != null ? c.p[k] : m; }); };
+      out.push({ id: c.id, lv: c.lv, t: fill(kb.t), why: fill(kb.why), steps: kb.steps.map(fill), act: kb.act || null });
+    });
+    return out;
+  }
+  var DG_ACT = { tools: 'ל"כלים וגיבוי"', chovot: 'ללשונית "חובות"' };
+  function dgShowFindings(F, name, where) {
+    var box = function (f) {
+      var bad = f.lv === 'bad', col = bad ? '#b3261e' : '#8a5a00';
+      return '<div style="border:1px solid ' + (bad ? '#b3261e' : '#c98a00') + ';border-radius:10px;padding:12px 14px;background:' + (bad ? 'rgba(179,38,30,.08)' : 'rgba(201,138,0,.10)') + '">' +
+        '<b style="color:' + col + '">' + esc(f.t) + '</b><div style="margin-top:6px">הסיבה: ' + esc(f.why) + '</div>' +
+        '<div style="margin-top:6px"><b>מה לעשות:</b><ol style="margin:4px 0 0;padding-inline-start:20px;line-height:1.7">' + f.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></div>' +
+        (f.act ? '<div style="margin-top:8px"><button class="btn primary" type="button" data-dact="' + f.act + '">' + DG_ACT[f.act] + '</button></div>' : '') + '</div>';
+    };
+    var root = $('modalRoot');
+    root.innerHTML = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" style="width:min(640px,100%);max-height:92vh;overflow:auto">' +
+      '<h4>' + (F.length ? 'מה מצאנו' : 'הדוח נשמר') + '</h4>' +
+      (F.length ? F.map(box).join('') : '<p>לא נמצאה תקלה מוכרת. שלח את קובץ הדוח לתמיכה, ונבדוק.</p>') +
+      '<p class="themenote" style="margin:0">הדוח נשמר כקובץ "<bdi>' + esc(String(name).replace(/\.html$/, '')) + '</bdi>" ב: <span dir="ltr">' + esc(where) + '</span>.' + (F.length ? ' אם זה לא פתר את הבעיה, שלח אותו לתמיכה.' : '') + '</p>' +
+      '<div class="row"><button class="btn primary" id="dgDone">סגירה</button></div></div></div>';
+    $('dgDone').onclick = function () { root.innerHTML = ''; };
+    root.querySelectorAll('[data-dact]').forEach(function (b) {
+      b.onclick = function () { root.innerHTML = ''; showTab(b.dataset.dact); };
+    });
   }
   function dgHTML(R) {
     var L = { bad: ['תקול', '#b3261e', '#fde7e5'], warn: ['חשוד', '#8a5a00', '#fff4d6'], ok: ['תקין', '#1e6b3a', '#e3f4e8'] };
@@ -3021,7 +3078,9 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
       'pre{background:#f6f6f6;padding:10px;overflow:auto;font-size:12px;direction:ltr;text-align:left;white-space:pre-wrap}.chip{display:inline-block;background:#e6eef8;border-radius:12px;padding:2px 10px;margin:2px}img{max-width:100%;border:1px solid #ccc;margin:6px 0}.muted{color:#666;font-size:13px}</style></head><body>' +
       '<h1>' + esc(R.title) + '</h1><div class="muted">נוצר: ' + esc(R.when) + ' · ' + esc(R.app) + '</div>' +
       '<h2>מה קרה</h2><div>' + (R.sym.length ? R.sym.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(' ') : '<span class="muted">לא סומן</span>') + '</div>' +
+      (R.inf.length ? '<div class="muted">זוהה מהתיאור: ' + R.inf.map(esc).join(', ') + '</div>' : '') +
       '<p>' + (R.text ? esc(R.text).replace(/\n/g, '<br>') : '<span class="muted">אין תיאור</span>') + '</p>' +
+      (R.find.length ? '<h2>מה מצאנו (הוצג ללקוח)</h2>' + R.find.map(function (f) { return '<div style="border:1px solid ' + (f.lv === 'bad' ? '#b3261e' : '#c98a00') + ';border-radius:8px;padding:8px 12px;margin:6px 0"><b>' + esc(f.t) + '</b><div>הסיבה: ' + esc(f.why) + '</div><ol style="margin:4px 0">' + f.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></div>'; }).join('') : '<h2>מה מצאנו</h2><p class="muted">לא נמצאה תקלה מוכרת.</p>') +
       '<h2>בדיקות</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פרטים</th></tr>' +
       R.checks.map(function (c) { return '<tr class="' + (c.hit ? 'hit' : '') + '"><td class="lv" style="color:' + L[c.lv][1] + ';background:' + L[c.lv][2] + '">' + L[c.lv][0] + '</td><td>' + esc(c.title) + '</td><td>' + esc(c.detail).replace(/\n/g, '<br>') + '</td></tr>'; }).join('') + '</table>' +
       (R.imgs.length ? '<h2>צילומי מסך</h2>' + R.imgs.map(function (s) { return '<img src="' + s + '">'; }).join('') : '') +
@@ -3032,12 +3091,14 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     var btn = $('dgSave'); btn.disabled = true; btn.textContent = 'אוסף מידע…';
     try {
       dgSt.text = ($('dgText') || {}).value || '';
-      var D = await dgCollect(), checks = dgChecks(D), now = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      var inf0 = dgInfer(dgSt.text); dgSt.inf = {}; Object.keys(inf0).forEach(function (k) { if (!dgSt.sym[k]) dgSt.inf[k] = true; });
+      var D = await dgCollect(), checks = dgChecks(D), F = dgFindings(checks), now = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
       var stamp = p(now.getDate()) + '.' + p(now.getMonth() + 1) + '.' + now.getFullYear() + ' ' + p(now.getHours()) + p(now.getMinutes());
       D.symptoms = Object.keys(dgSt.sym).filter(function (k) { return dgSt.sym[k]; });
+      D.inferred = Object.keys(dgSt.inf); D.findings = F.map(function (f) { return f.id; });
       var R = { title: 'דוח תקלה — מְזֻמָּנַי', when: p(now.getDate()) + '/' + p(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + p(now.getHours()) + ':' + p(now.getMinutes()),
         app: (E.isTauri() ? 'תוכנה מותקנת' + (D.tauriVersion ? ' ' + D.tauriVersion : '') : store.mode === 'db' || store.mode === 'cloud' ? 'ענן' : 'אתר') + ' · שמירה: ' + ({ tauri: 'במחשב', local: 'בדפדפן', db: 'בחשבון', cloud: 'בענן', none: 'אין' }[store.mode] || store.mode),
-        sym: DG_SYM.filter(function (x) { return dgSt.sym[x[0]]; }).map(function (x) { return x[1]; }), text: dgSt.text, checks: checks,
+        sym: DG_SYM.filter(function (x) { return dgSt.sym[x[0]]; }).map(function (x) { return x[1]; }), inf: DG_SYM.filter(function (x) { return dgSt.inf[x[0]]; }).map(function (x) { return x[1]; }), find: F, text: dgSt.text, checks: checks,
         imgs: dgSt.imgs.map(function (im) { return dgRender(im, 0).toDataURL('image/jpeg', 0.85); }), data: D };
       var html = dgHTML(R), name = 'דוח תקלה מזומני ' + stamp + '.html', where = null;
       if (E.isTauri()) { try { where = await window.__TAURI__.core.invoke('save_backup', { name: name, data: html }); } catch (e) { where = null; } }
@@ -3047,7 +3108,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
         else { var u = URL.createObjectURL(new Blob([html], { type: 'text/html' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 2000); where = 'תיקיית ההורדות'; }
       }
       dgClose();
-      showModal({ title: 'הדוח נשמר', text: 'הקובץ "' + name + '" נשמר ב:\n' + where + '\n\nשלח את הקובץ לתמיכה במייל או בוואטסאפ.' });
+      dgShowFindings(F, name, where);
     } catch (e) { btn.disabled = false; btn.textContent = 'שמירת הדוח'; showModal({ kind: 'err', text: 'הדוח לא נשמר: ' + (e && e.message || e) }); }
   }
   async function exportJson() {
