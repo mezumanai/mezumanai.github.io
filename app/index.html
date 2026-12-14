@@ -227,6 +227,23 @@ table.t td.yt.done { color: var(--ok); }
 .tpanel.fold { padding-block: 8px; }
 .tpanel.fold h3 { font-size: 1.05rem; }
 html[data-view="phone"] .tpanel { display: none !important; }
+.hebgo { white-space: nowrap; }
+.hebgo-g { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.hebpop { position: fixed; z-index: 1000; width: 330px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 12px; }
+.hp-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.hp-h b { font-family: var(--f-display); font-size: 1.15rem; }
+.hp-h .btn { padding: 4px 10px; }
+.hp-wd, .hp-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.hp-wd { font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
+.hp-g button { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 4px 0; cursor: pointer; line-height: 1.1; }
+.hp-g button b { display: block; font-size: 1rem; }
+.hp-g button small { font-size: .68rem; opacity: .75; }
+.hp-g button.wk { background: var(--surface-2); }
+.hp-g button:hover { border-color: var(--accent); }
+.hp-g button.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.hp-g button.td { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.hp-f { display: flex; justify-content: space-between; margin-top: 10px; }
+.hp-f .btn { padding: 4px 12px; }
 .themerow.first { border-top: 0; padding-top: 0; }
 html[data-view="phone"] .setcard { order: -1; }
 .syssec { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
@@ -395,6 +412,14 @@ html[data-view="phone"] .pad { padding-inline: 12px; }
 .grow > div.mk-red .cell-in, .grow > div.mk-org .cell-in, .grow > div.mk-paid .cell-in { background: transparent; }
 .grow > div.mk-paid .cell-in { background: transparent; }
 .mk-l { font-size: .72rem; font-weight: 700; }
+.pd-row .v.mkv { border-radius: 6px; padding: 4px 6px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.pd-in.mk-red { background: #fde2e2; color: #a3292a; border-color: #a3292a; }
+.pd-in.mk-org { background: #ffe7c7; color: #8a4b00; border-color: #8a4b00; }
+.pd-in.mk-paid { background: #e3f3ea; color: #1d6b45; }
+.pd-mkin { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 1; min-width: 0; }
+.pd-mkin .pd-in { width: 100%; }
+.pd-mkin .mk-l.mk-red { color: #a3292a; }
+.pd-mkin .mk-l.mk-org { color: #8a4b00; }
 .alls { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; overflow: hidden; }
 .al { display: flex; align-items: flex-start; gap: 4px; font-size: .78rem; line-height: 1.25; border-radius: 4px; padding: 0 3px; max-width: 100%; overflow: hidden; }
 .al .trdot { margin-top: 4px; }
@@ -2404,14 +2429,51 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     bar.innerHTML = trTabs() + markBtnHtml() + weekOkHtml() + mmBannerHtml() + '<div class="when">היום<small>' + (E.inRange(r) ? esc(E.bText(r)) : '') + '</small></div>' +
       (tpOn() && !isAllView() ? '' : '<div class="chips">' + (parts.length ? parts.join('') : '<span class="chip">אין לימוד רשום להיום</span>') + '</div>') +
       '<div class="tools"><button class="btn" id="goToday">קפיצה להיום</button>' +
-      '<input type="date" class="btn" id="goDate" aria-label="מעבר לתאריך">' +
-      '<label class="tog"><input type="checkbox" id="togGH"' + (showHidden ? ' checked' : '') + '> סיכום שבועי ודו שבועי</label></div>';
+      '<button type="button" class="btn hebgo" id="goHeb" aria-haspopup="dialog" title="מעבר לתאריך">📅 ' + (E.inRange(selRow || todayRow) ? esc(hebDate(selRow || todayRow)) : 'תאריך') + ' ▾</button>' +
+      '<input type="date" id="goDate" tabindex="-1" aria-hidden="true" class="hebgo-g"></div>';
     $('goToday').onclick = function () { scrollToRow(todayRow, 1); };
-    $('goDate').onchange = function (e) { var v = e.target.value; if (!v) return; var p = v.split('-'); var rr = E.rowOfDate(new Date(+p[0], +p[1] - 1, +p[2])); if (E.inRange(rr)) { selRow = rr; scrollToRow(rr, 1); renderDrawer(); } };
-    $('togGH').onchange = function (e) { showHidden = e.target.checked; lsSet('mz-showGH', showHidden ? '1' : '0'); setupGrid(); };
+    $('goDate').onchange = function (e) { var v = e.target.value; if (!v) return; var p = v.split('-'); goToRow(E.rowOfDate(new Date(+p[0], +p[1] - 1, +p[2]))); };
+    $('goHeb').onclick = function (e) { e.stopPropagation(); if ($('hebPop')) closeHebPop(); else openHebPop(selRow || todayRow); };
     bindTrTabs(bar); bindWeekOk(); bindMarkMode(bar);
     renderTPanel();
   }
+  // ---------- בחירת תאריך בלוח עברי ----------
+  function hebDate(r) { return E.bText(r).replace(/^יום \S+ /, ''); }
+  function goToRow(rr) { if (!E.inRange(rr)) return; selRow = rr; scrollToRow(rr, 1); renderDrawer(); renderToday(); }
+  function closeHebPop() { var p = $('hebPop'); if (p) p.remove(); document.removeEventListener('mousedown', hebOutside, true); document.removeEventListener('keydown', hebEsc, true); }
+  function hebOutside(e) { var p = $('hebPop'); if (p && !p.contains(e.target) && e.target.id !== 'goHeb') closeHebPop(); }
+  function hebEsc(e) { if (e.key === 'Escape') closeHebPop(); }
+  function openHebPop(r) {
+    closeHebPop();
+    var pop = document.createElement('div'); pop.id = 'hebPop'; pop.className = 'hebpop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'בחירת תאריך');
+    document.body.appendChild(pop);
+    renderHebPop(pop, r);
+    var b = $('goHeb').getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.top = (b.bottom + 8) + 'px';
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, b.right - w)) + 'px';
+    document.addEventListener('mousedown', hebOutside, true); document.addEventListener('keydown', hebEsc, true);
+  }
+  function renderHebPop(pop, r) {
+    var s = r - (E.hebParts(r).d - 1), e = s;
+    while (E.inRange(e + 1) && E.hebParts(e + 1).d !== 1) e++;
+    var title = hebDate(s).replace(/^\S+ /, '');
+    var h = '<div class="hp-h"><button type="button" class="btn" data-hp="prev" aria-label="חודש קודם"' + (E.inRange(s - 1) ? '' : ' disabled') + '>›</button><b>' + esc(title) + '</b><button type="button" class="btn" data-hp="next" aria-label="חודש הבא"' + (E.inRange(e + 1) ? '' : ' disabled') + '>‹</button></div>';
+    h += '<div class="hp-wd">' + ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="hp-g">';
+    for (var i = 0; i < E.weekday(s); i++) h += '<span></span>';
+    for (var rr = s; rr <= e; rr++) {
+      if (!E.inRange(rr)) { h += '<span></span>'; continue; }
+      var g = fmtA(rr).split('/');
+      h += '<button type="button" data-hr="' + rr + '" class="' + (rr === todayRow ? 'td ' : '') + (rr === selRow ? 'sel ' : '') + (E.weekday(rr) === 6 ? 'wk' : '') + '"><b>' + esc(hebDay(rr)) + '</b><small>' + (+g[0]) + '/' + (+g[1]) + '</small></button>';
+    }
+    h += '</div><div class="hp-f"><button type="button" class="btn" data-hp="today">היום</button><button type="button" class="btn" data-hp="greg">תאריך לועזי…</button></div>';
+    pop.innerHTML = h;
+    pop.querySelectorAll('[data-hr]').forEach(function (b) { b.onclick = function () { closeHebPop(); goToRow(+b.dataset.hr); }; });
+    pop.querySelector('[data-hp="prev"]').onclick = function () { renderHebPop(pop, s - 1); };
+    pop.querySelector('[data-hp="next"]').onclick = function () { renderHebPop(pop, e + 1); };
+    pop.querySelector('[data-hp="today"]').onclick = function () { closeHebPop(); goToRow(todayRow); };
+    pop.querySelector('[data-hp="greg"]').onclick = function () { closeHebPop(); var gi = $('goDate'); try { gi.showPicker(); } catch (x) { gi.focus(); gi.click(); } };
+  }
+  function bindGhButtons() { var cur = showHidden ? '1' : '0'; document.querySelectorAll('[data-gh-pick]').forEach(function (b) { b.classList.toggle('primary', b.dataset.ghPick === cur); b.onclick = function () { showHidden = b.dataset.ghPick === '1'; lsSet('mz-showGH', showHidden ? '1' : '0'); bindGhButtons(); if (!$('sheetwrap').hidden) setupGrid(); }; }); }
   // ---------- חלון "מה לומדים היום" (מעל הטבלה) ----------
   var TP_COLS = [[4, 'בפנים'], [5, 'סיכום 8 פעמים'], [6, 'סיכום פעם אחת'], [9, 'שימור שבועי/דו שבועי'], [10, 'שימור חודשי'], [11, 'חזרה חודשית בפנים'], [12, 'חזרה רבעונית בפנים'], [13, 'חזרה שנתית בפנים']];
   function renderTPanel() {
@@ -2488,7 +2550,20 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
       var v = E.get(r, c);
       if (v === '') return '<span class="v">—</span>';
       if (fvp && MARK_COLS[c]) { var mi = markInfo(trOf(TR.view), r, c, v); return '<span class="v mk ' + mi.cls + '" data-pc="' + c + '">' + esc(String(v).split(/\s*,\s*/).join('\n')) + (mi.label ? ' <b class="mk-l">' + esc(mi.label) + '</b>' : '') + '</span>'; }
+      var pmi = pmark(c, v);
+      if (pmi) return '<span class="v mkv ' + pmi.cls + '">' + esc(String(v).split(/\s*,\s*/).join('\n')) + (pmi.label ? ' <b class="mk-l">' + esc(pmi.label) + '</b>' : '') + '</span>';
       return '<span class="v">' + esc(String(v).split(/\s*,\s*/).join('\n')) + '</span>';
+    }
+    // סימון שנשאר צבוע גם מחוץ למצב סימון חובות (כמו בגיליון במחשב)
+    function pmark(c, v) {
+      if (fvp || avp || viewing || !MARK_COLS[c] || v === '') return null;
+      var t = trOf(TR.view); if (!t) return null;
+      var mi = markInfo(t, r, c, v); return mi.cls ? mi : null;
+    }
+    function pinput(c, ph) {
+      var inp = phoneInput(r, c, ph), mi = pmark(c, E.get(r, c));
+      if (!mi) return inp;
+      return '<span class="pd-mkin">' + inp.replace('class="cell-in pd-in"', 'class="cell-in pd-in ' + mi.cls + '"') + (mi.label ? '<b class="mk-l ' + mi.cls + '">' + esc(mi.label) + '</b>' : '') + '</span>';
     }
     if (wd <= 4) {
       if (fvp || avp) h += '<section class="pd-card"><div class="pd-row"><span>דף חדש לשבוע</span>' + (avp ? (function () { var ls = []; trVisible().forEach(function (t) { var v3 = valIn(t.id, sun, 3); if (v3 !== '') ls.push('<span class="al">' + trDot(t) + esc(v3) + '</span>'); }); return '<span class="v">' + (ls.join('') || '—') + '</span>'; })() : '<span class="v">' + esc(E.get(sun, 3) || '—') + '</span>') + '</div></section>';
@@ -2499,7 +2574,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
       return '<div class="pd-row"><span>' + p[1] + '</span>' + pval(p[0]) + '</div>';
     }).join('') + '</section>';
     h += '<section class="pd-card"><h3>חזרות</h3>' + [[11, 'חזרה חודשית'], [12, 'חזרה רבעונית'], [13, 'חזרה שנתית']].map(function (p) {
-      return '<div class="pd-row"><span>' + p[1] + '</span>' + (fvp || avp ? pval(p[0]) : phoneInput(r, p[0], 'דף או טווח')) + '</div>';
+      return '<div class="pd-row"><span>' + p[1] + '</span>' + (fvp || avp ? pval(p[0]) : pinput(p[0], 'דף או טווח')) + '</div>';
     }).join('') + '</section>';
     if (fvp) h += weekOkHtml().replace('class="btn weekok"', 'class="btn weekok pd-wk"');
     h += '</div>';
@@ -2755,6 +2830,8 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
       '<p class="themenote">"אוטומטי" — לפי ההגדרה של ווינדוס.</p>' +
       '<div class="themerow"><b>חלון "מה לומדים היום"</b><div class="themebtns"><button class="btn" data-tp-pick="1">מוצג</button><button class="btn" data-tp-pick="0">מוסתר</button></div></div>' +
       '<p class="themenote">חלון מעל הטבלה עם הלימוד של היום. לחיצה על "לא נלמד" פותחת חוב.</p>' +
+      '<div class="themerow"><b>סיכום שבועי ודו שבועי בטבלה</b><div class="themebtns"><button class="btn" data-gh-pick="1">מוצג</button><button class="btn" data-gh-pick="0">מוסתר</button></div></div>' +
+      '<p class="themenote">עמודות נוספות בטבלה במחשב ובטאבלט.</p>' +
       '<div class="syssec"><b>מצב המערכת</b>' +
       '<div class="sysline"><span>החודש האחרון שעודכן בשימור החודשי</span><b>' + esc(S.sys.Z1 || '—') + '</b></div>' +
       '<div class="sysline"><span>החודש הבא יתחיל בתאריך</span><b>' + (S.sys.AA1 && E.inRange(+S.sys.AA1) ? fmtA(+S.sys.AA1) : '—') + '</b></div>' +
@@ -2769,6 +2846,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     $('tExport').onclick = exportJson;
     bindThemeButtons();
     bindTpButtons();
+    bindGhButtons();
     $('tRestore').onclick = function () { $('fileJson').click(); };
     var cl = $('tClearLog'); if (cl) cl.onclick = function () { PS().log = []; scheduleSave(); renderTools(); };
   }
