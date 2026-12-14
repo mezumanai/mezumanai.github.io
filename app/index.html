@@ -2834,6 +2834,8 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
       '<p class="themenote">חלון מעל הטבלה עם הלימוד של היום. לחיצה על "לא נלמד" פותחת חוב.</p>' +
       '<div class="themerow"><b>סיכום שבועי ודו שבועי בטבלה</b><div class="themebtns"><button class="btn" data-gh-pick="1">מוצג</button><button class="btn" data-gh-pick="0">מוסתר</button></div></div>' +
       '<p class="themenote">עמודות נוספות בטבלה במחשב ובטאבלט.</p>' +
+      '<div class="themerow"><b>דוח תקלה</b><div class="themebtns"><button class="btn" id="tDiag">יצירת דוח תקלה</button></div></div>' +
+      '<p class="themenote">משהו לא עובד? הדוח שומר קובץ עם מידע טכני על התוכנה, כדי שתשלח אותו לתמיכה. בלי שמות.</p>' +
       '<div class="syssec"><b>מצב המערכת</b>' +
       '<div class="sysline"><span>החודש האחרון שעודכן בשימור החודשי</span><b>' + esc(S.sys.Z1 || '—') + '</b></div>' +
       '<div class="sysline"><span>החודש הבא יתחיל בתאריך</span><b>' + (S.sys.AA1 && E.inRange(+S.sys.AA1) ? fmtA(+S.sys.AA1) : '—') + '</b></div>' +
@@ -2849,8 +2851,204 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     bindThemeButtons();
     bindTpButtons();
     bindGhButtons();
+    if ($('tDiag')) $('tDiag').onclick = openDiag;
     $('tRestore').onclick = function () { $('fileJson').click(); };
     var cl = $('tClearLog'); if (cl) cl.onclick = function () { PS().log = []; scheduleSave(); renderTools(); };
+  }
+  // ---------- דוח תקלה (14.12): מידע טכני בלבד, בלי שמות לומדים. נשמר כקובץ אחד לשליחה ----------
+  var DG_ERR = [];
+  function dgPush(k, m) { DG_ERR.push({ at: new Date().toISOString(), k: k, m: String(m == null ? '' : m).slice(0, 300) }); if (DG_ERR.length > 40) DG_ERR.shift(); }
+  window.addEventListener('error', function (e) { dgPush('שגיאה', (e.message || '') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')); });
+  window.addEventListener('unhandledrejection', function (e) { dgPush('שגיאה', (e.reason && e.reason.message) || e.reason); });
+  var dgShow0 = showModal;
+  showModal = function (o) { if (o && (o.kind === 'warn' || o.kind === 'err')) dgPush(o.kind === 'err' ? 'הודעת שגיאה' : 'אזהרה', (o.title ? o.title + ': ' : '') + o.text); return dgShow0(o); };
+  var DG_SYM = [['debt', 'חוב לא נכון'], ['row', 'שורה או תאריך לא נכונים'], ['lost', 'הנתונים נעלמו'], ['lic', 'רישיון'], ['open', 'התוכנה לא נפתחת או נתקעת'], ['other', 'אחר']];
+  var dgSt = null;
+  function openDiag() {
+    dgSt = { sym: {}, text: '', imgs: [] };
+    var root = $('modalRoot');
+    root.innerHTML = '<div class="modal-bg" id="dgBg"><div class="modal" role="dialog" aria-modal="true" style="width:min(640px,100%);max-height:92vh;overflow:auto">' +
+      '<h4>דוח תקלה</h4>' +
+      '<div><b style="font-size:.9rem">מה קרה? (אפשר לסמן כמה)</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' +
+      DG_SYM.map(function (x) { return '<button type="button" class="btn" data-dsym="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+      '<div><b style="font-size:.9rem">תאר במילים שלך</b><textarea id="dgText" rows="2" placeholder="מה ניסית לעשות, ומה קרה בפועל" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)"></textarea></div>' +
+      '<div><b style="font-size:.9rem">צילום מסך (לא חובה)</b><div id="dgDrop" style="margin-top:6px;border:2px dashed var(--line);border-radius:10px;padding:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+      '<div id="dgThumbs" style="display:flex;gap:8px;flex-wrap:wrap"></div>' +
+      '<div style="flex:1;min-width:180px;line-height:1.6;font-size:.82rem;color:var(--muted)">להדבקה: Win+Shift+S, מסמנים, ואז Ctrl+V כאן<br>או <a href="#" id="dgPick">בחירת קובץ</a> · עד 3 תמונות<br><b>לחיצה על תמונה פותחת הסתרה:</b> גוררים מלבן על שם והוא נצבע בשחור</div>' +
+      '<input type="file" id="dgFile" accept="image/*" multiple hidden></div></div>' +
+      '<p class="themenote" style="margin:0">הדוח כולל: גרסה, רישיון, ספירות של דפים וחובות, ושגיאות אחרונות. לא כולל שמות. התמונות נשמרות כמו שהן אחרי ההסתרה שלך.</p>' +
+      '<div class="row"><button class="btn primary" id="dgSave">שמירת הדוח</button><button class="btn" id="dgCancel">ביטול</button></div></div></div>';
+    root.querySelectorAll('[data-dsym]').forEach(function (b) {
+      b.onclick = function () { var k = b.dataset.dsym; dgSt.sym[k] = !dgSt.sym[k]; b.classList.toggle('primary', !!dgSt.sym[k]); };
+    });
+    $('dgPick').onclick = function (e) { e.preventDefault(); $('dgFile').click(); };
+    $('dgFile').onchange = function (e) { Array.prototype.forEach.call(e.target.files, dgAddFile); e.target.value = ''; };
+    var dr = $('dgDrop'); dr.ondragover = function (e) { e.preventDefault(); }; dr.ondrop = function (e) { e.preventDefault(); Array.prototype.forEach.call(e.dataTransfer.files || [], dgAddFile); };
+    document.addEventListener('paste', dgPaste);
+    $('dgCancel').onclick = dgClose;
+    $('dgSave').onclick = dgSave;
+  }
+  function dgClose() { document.removeEventListener('paste', dgPaste); var ov = $('dgEd'); if (ov) ov.remove(); $('modalRoot').innerHTML = ''; }
+  function dgPaste(e) {
+    if (!$('dgThumbs')) { document.removeEventListener('paste', dgPaste); return; }
+    var items = Array.prototype.filter.call((e.clipboardData && e.clipboardData.items) || [], function (i) { return i.type && i.type.indexOf('image/') === 0; });
+    if (!items.length) return; e.preventDefault(); items.forEach(function (i) { dgAddFile(i.getAsFile()); });
+  }
+  function dgAddFile(f) {
+    if (!f || !/^image\//.test(f.type)) return;
+    if (dgSt.imgs.length >= 3) { showModal({ kind: 'warn', text: 'אפשר לצרף עד 3 תמונות' }); return; }
+    var rd = new FileReader();
+    rd.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 1600 / im.naturalWidth), cv = document.createElement('canvas');
+        cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        if (dgSt.imgs.length >= 3) return;
+        dgSt.imgs.push({ cv: cv, rects: [] }); dgThumbs();
+      };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  }
+  function dgRender(img, maxW) {
+    var k = maxW ? Math.min(1, maxW / img.cv.width) : 1, c = document.createElement('canvas');
+    c.width = Math.round(img.cv.width * k); c.height = Math.round(img.cv.height * k);
+    var g = c.getContext('2d'); g.drawImage(img.cv, 0, 0, c.width, c.height); g.fillStyle = '#000';
+    img.rects.forEach(function (r) { g.fillRect(r.x * k, r.y * k, r.w * k, r.h * k); });
+    return c;
+  }
+  function dgThumbs() {
+    var box = $('dgThumbs'); if (!box) return; box.innerHTML = '';
+    dgSt.imgs.forEach(function (img, i) {
+      var w = document.createElement('div'); w.style.cssText = 'position:relative;cursor:pointer'; w.title = 'לחיצה: הסתרת חלקים בתמונה';
+      var c = dgRender(img, 200); c.style.cssText = 'width:200px;border:1px solid var(--line);border-radius:6px;display:block'; w.appendChild(c);
+      var x = document.createElement('button'); x.className = 'btn'; x.type = 'button'; x.textContent = '✕'; x.title = 'הסרה';
+      x.style.cssText = 'position:absolute;top:4px;left:4px;padding:0 7px;min-height:0;line-height:1.6';
+      x.onclick = function (e) { e.stopPropagation(); dgSt.imgs.splice(i, 1); dgThumbs(); };
+      w.appendChild(x); w.onclick = function () { dgEdit(img); }; box.appendChild(w);
+    });
+  }
+  function dgEdit(img) {
+    var keep = img.rects.map(function (r) { return { x: r.x, y: r.y, w: r.w, h: r.h }; });
+    var ov = document.createElement('div'); ov.id = 'dgEd'; ov.className = 'modal-bg'; ov.style.zIndex = '60';
+    ov.innerHTML = '<div class="modal" style="width:min(1100px,96vw)"><h4>הסתרה בצילום המסך</h4>' +
+      '<p class="themenote" style="margin:0">גוררים מלבן על כל מה שלא רוצים להראות. לחיצה על מלבן מוחקת אותו.</p>' +
+      '<div style="text-align:center"><canvas id="dgCv" style="max-width:100%;max-height:68vh;cursor:crosshair;border:1px solid var(--line);touch-action:none"></canvas></div>' +
+      '<div class="row"><button class="btn primary" data-ok>סיום</button><button class="btn" data-undo>ביטול ההסתרה</button></div></div>';
+    document.body.appendChild(ov);
+    var cv = ov.querySelector('#dgCv'); cv.width = img.cv.width; cv.height = img.cv.height; var g = cv.getContext('2d'), drag = null;
+    function draw() {
+      g.drawImage(img.cv, 0, 0); g.fillStyle = '#000'; img.rects.forEach(function (r) { g.fillRect(r.x, r.y, r.w, r.h); });
+      if (drag && drag.r) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(drag.r.x, drag.r.y, drag.r.w, drag.r.h); g.strokeStyle = '#ff8a00'; g.lineWidth = Math.max(2, cv.width / 500); g.setLineDash([8, 6]); g.strokeRect(drag.r.x, drag.r.y, drag.r.w, drag.r.h); g.setLineDash([]); }
+    }
+    function pt(e) { var b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * cv.width / b.width, y: (e.clientY - b.top) * cv.height / b.height }; }
+    cv.onpointerdown = function (e) { cv.setPointerCapture(e.pointerId); drag = { a: pt(e), r: null }; };
+    cv.onpointermove = function (e) { if (!drag) return; var p = pt(e), a = drag.a; drag.r = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; draw(); };
+    cv.onpointerup = function () {
+      if (!drag) return; var r = drag.r, a = drag.a; drag = null;
+      if (r && r.w > 6 && r.h > 6) img.rects.push(r);
+      else { var i = img.rects.findIndex(function (q) { return a.x >= q.x && a.x <= q.x + q.w && a.y >= q.y && a.y <= q.y + q.h; }); if (i >= 0) img.rects.splice(i, 1); }
+      draw();
+    };
+    ov.querySelector('[data-ok]').onclick = function () { ov.remove(); dgThumbs(); };
+    ov.querySelector('[data-undo]').onclick = function () { img.rects = keep; ov.remove(); dgThumbs(); };
+    draw();
+  }
+  async function dgCollect() {
+    var tauri = E.isTauri(), inv = tauri ? window.__TAURI__.core.invoke : null, out = { app: 'mezumanai' };
+    try { out.tauriVersion = tauri && window.__TAURI__.app && window.__TAURI__.app.getVersion ? await window.__TAURI__.app.getVersion() : null; } catch (e) { out.tauriVersion = null; }
+    out.lic = null;
+    if (tauri) {
+      try { var li = await inv('license_info'); out.lic = li ? { licensed: !!li.licensed, trial: !!li.trial, daysLeft: li.days_left, expired: !!li.expired } : null; } catch (e) { out.lic = { error: String(e && e.message || e) }; }
+      try { out.licMode = await inv('license_mode'); } catch (e) { out.licMode = null; }
+      try { var raw = await inv('storage_load'); out.storage = { bytes: raw ? raw.length : 0 }; try { var j = raw ? JSON.parse(raw) : null; out.storage.parseOk = true; out.storage.blocks = j && j.blocks ? j.blocks.length : 0; out.storage.tracks = j && j.tracks ? Object.keys(j.tracks).length : 0; } catch (e) { out.storage.parseOk = false; out.storage.parseError = e.message; } }
+      catch (e) { out.storage = { error: String(e && e.message || e) }; }
+    }
+    out.store = { mode: store.mode, owner: !!store.owner, signedIn: !!store.uid };
+    var S = PS(), cells = S.cells || {}, cc = {};
+    Object.keys(cells).forEach(function (k) { cc[k] = cells[k] && typeof cells[k] === 'object' ? Object.keys(cells[k]).length : cells[k]; });
+    var deb = [], badDeb = 0, overPaid = 0;
+    try { deb = autoDebts(S); deb.forEach(function (x) { if (!E.inRange(x.r)) badDeb++; if (x.paid > x.b + x.s) overPaid++; }); } catch (e) { out.debtErr = String(e && e.message || e); }
+    var tr = TR.list.map(function (t, i) { return { n: i + 1, kind: t.kind, hidden: !!t.hidden, active: TR.active === t.id, view: TR.view === t.id }; });
+    var ls = {}; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^mz-/.test(k)) ls[k] = String(localStorage.getItem(k)).slice(0, 80); } } catch (e) { }
+    var today = null; try { today = { row: todayRow, heb: E.inRange(todayRow) ? E.bText(todayRow) : null, month: E.inRange(todayRow) ? E.hebParts(todayRow).m : null }; } catch (e) { }
+    out.client = {
+      sys: S.sys, cells: cc, nosaf: (S.nosaf || []).length, chovot: (S.chovot || []).length,
+      debts: { total: deb.length, open: deb.filter(function (x) { return x.paid < x.b + x.s; }).length, badRow: badDeb, overPaid: overPaid },
+      log: (S.log || []).length, logTail: (S.log || []).slice(-30), tracks: tr, today: today, view: typeof VIEW !== 'undefined' ? VIEW : null, ls: ls,
+      ui: { ua: navigator.userAgent, screen: screen.width + 'x' + screen.height, win: innerWidth + 'x' + innerHeight, theme: document.documentElement.dataset.theme || '', href: location.protocol + '//' + location.host, htmlSize: document.documentElement.outerHTML.length },
+      errors: DG_ERR.slice()
+    };
+    return out;
+  }
+  function dgChecks(D) {
+    var out = [], C = D.client;
+    function add(lv, tags, title, detail) { out.push({ lv: lv, tags: tags, title: title, detail: detail || '' }); }
+    if (D.lic) {
+      if (D.lic.error) add('bad', ['lic', 'open'], 'בדיקת הרישיון נכשלה', D.lic.error);
+      else if (D.lic.licensed) add('ok', ['lic'], 'התוכנה מופעלת ברישיון' + (D.licMode === 'usb' ? ' (דיסק און קי)' : ''));
+      else if (D.lic.trial) add(D.lic.daysLeft <= 5 ? 'warn' : 'ok', ['lic'], 'תקופת ניסיון: נשארו ' + D.lic.daysLeft + ' ימים');
+      else if (D.lic.expired) add('bad', ['lic', 'open'], 'תקופת הניסיון הסתיימה ואין רישיון');
+      else add('warn', ['lic'], 'אין רישיון ואין תקופת ניסיון');
+    }
+    if (D.storage) {
+      if (D.storage.error) add('bad', ['lost', 'open'], 'קריאת קובץ הנתונים נכשלה', D.storage.error);
+      else if (D.storage.parseOk === false) add('bad', ['lost', 'open'], 'קובץ הנתונים פגום', D.storage.parseError);
+      else if (!D.storage.bytes) add('warn', ['lost'], 'קובץ הנתונים ריק או לא קיים', 'ייתכן שהנתונים נשמרו תחת משתמש ווינדוס אחר. אפשר לשחזר מגיבוי');
+    }
+    if (D.store.mode === 'none') add('bad', ['lost', 'open'], 'אין מקום לשמור נתונים', 'הדפדפן חוסם שמירה');
+    else if (D.store.mode === 'local') add('warn', ['lost'], 'הנתונים נשמרים בדפדפן הזה בלבד', 'ניקוי הדפדפן מוחק אותם');
+    var cn = C.cells.C || 0;
+    if (!cn && !C.nosaf) add('warn', ['lost'], 'הלוח ריק: אין דפים מסומנים ואין לימוד נוסף');
+    if (C.today && C.today.month && C.sys && C.sys.Z1 && String(C.sys.Z1).indexOf(C.today.month) < 0) add('warn', ['debt', 'row'], 'השימור החודשי לא עודכן לחודש הנוכחי', 'עודכן לאחרונה: ' + C.sys.Z1 + ' · היום: ' + C.today.heb);
+    else if (C.sys && C.sys.Z1) add('ok', ['debt', 'row'], 'השימור החודשי מעודכן', String(C.sys.Z1));
+    if (C.debts.badRow) add('bad', ['debt'], C.debts.badRow + ' חובות על שורה שלא קיימת בלוח');
+    if (C.debts.overPaid) add('bad', ['debt'], C.debts.overPaid + ' חובות שנפרעו יותר מהנדרש');
+    if (D.debtErr) add('bad', ['debt'], 'חישוב החובות נכשל', D.debtErr);
+    if (C.log) add('warn', ['row', 'debt'], C.log + ' פריטים פגומים ביומן', C.logTail.slice(-3).join('\n'));
+    if (C.errors.length) add('warn', ['open', 'other', 'debt', 'row', 'lost', 'lic'], C.errors.length + ' הודעות שגיאה או אזהרה מאז שהתוכנה נפתחה', C.errors.slice(-3).map(function (e) { return e.k + ': ' + e.m; }).join('\n'));
+    var rank = { bad: 0, warn: 1, ok: 2 };
+    out.forEach(function (c) { c.hit = c.tags.some(function (t) { return dgSt.sym[t]; }); });
+    return out.sort(function (a, b) { return (b.hit - a.hit) || (rank[a.lv] - rank[b.lv]); });
+  }
+  function dgHTML(R) {
+    var L = { bad: ['תקול', '#b3261e', '#fde7e5'], warn: ['חשוד', '#8a5a00', '#fff4d6'], ok: ['תקין', '#1e6b3a', '#e3f4e8'] };
+    var j = JSON.stringify(R.data, null, 1).replace(/</g, '\\u003c');
+    return '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>' + esc(R.title) + '</title>' +
+      '<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#222;line-height:1.5}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}' +
+      'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px 8px;vertical-align:top;text-align:right;font-size:14px}.lv{font-weight:700;white-space:nowrap}.hit td{border-inline-start:4px solid #2f6db3}' +
+      'pre{background:#f6f6f6;padding:10px;overflow:auto;font-size:12px;direction:ltr;text-align:left;white-space:pre-wrap}.chip{display:inline-block;background:#e6eef8;border-radius:12px;padding:2px 10px;margin:2px}img{max-width:100%;border:1px solid #ccc;margin:6px 0}.muted{color:#666;font-size:13px}</style></head><body>' +
+      '<h1>' + esc(R.title) + '</h1><div class="muted">נוצר: ' + esc(R.when) + ' · ' + esc(R.app) + '</div>' +
+      '<h2>מה קרה</h2><div>' + (R.sym.length ? R.sym.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join(' ') : '<span class="muted">לא סומן</span>') + '</div>' +
+      '<p>' + (R.text ? esc(R.text).replace(/\n/g, '<br>') : '<span class="muted">אין תיאור</span>') + '</p>' +
+      '<h2>בדיקות</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פרטים</th></tr>' +
+      R.checks.map(function (c) { return '<tr class="' + (c.hit ? 'hit' : '') + '"><td class="lv" style="color:' + L[c.lv][1] + ';background:' + L[c.lv][2] + '">' + L[c.lv][0] + '</td><td>' + esc(c.title) + '</td><td>' + esc(c.detail).replace(/\n/g, '<br>') + '</td></tr>'; }).join('') + '</table>' +
+      (R.imgs.length ? '<h2>צילומי מסך</h2>' + R.imgs.map(function (s) { return '<img src="' + s + '">'; }).join('') : '') +
+      '<h2>נתונים טכניים</h2><pre>' + esc(JSON.stringify(R.data, null, 1)) + '</pre>' +
+      '<script type="application/json" id="diag-data">' + j + '<\/script></body></html>';
+  }
+  async function dgSave() {
+    var btn = $('dgSave'); btn.disabled = true; btn.textContent = 'אוסף מידע…';
+    try {
+      dgSt.text = ($('dgText') || {}).value || '';
+      var D = await dgCollect(), checks = dgChecks(D), now = new Date(), p = function (n) { return String(n).padStart(2, '0'); };
+      var stamp = p(now.getDate()) + '.' + p(now.getMonth() + 1) + '.' + now.getFullYear() + ' ' + p(now.getHours()) + p(now.getMinutes());
+      D.symptoms = Object.keys(dgSt.sym).filter(function (k) { return dgSt.sym[k]; });
+      var R = { title: 'דוח תקלה — מְזֻמָּנַי', when: p(now.getDate()) + '/' + p(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + p(now.getHours()) + ':' + p(now.getMinutes()),
+        app: (E.isTauri() ? 'תוכנה מותקנת' + (D.tauriVersion ? ' ' + D.tauriVersion : '') : store.mode === 'db' || store.mode === 'cloud' ? 'ענן' : 'אתר') + ' · שמירה: ' + ({ tauri: 'במחשב', local: 'בדפדפן', db: 'בחשבון', cloud: 'בענן', none: 'אין' }[store.mode] || store.mode),
+        sym: DG_SYM.filter(function (x) { return dgSt.sym[x[0]]; }).map(function (x) { return x[1]; }), text: dgSt.text, checks: checks,
+        imgs: dgSt.imgs.map(function (im) { return dgRender(im, 0).toDataURL('image/jpeg', 0.85); }), data: D };
+      var html = dgHTML(R), name = 'דוח תקלה מזומני ' + stamp + '.html', where = null;
+      if (E.isTauri()) { try { where = await window.__TAURI__.core.invoke('save_backup', { name: name, data: html }); } catch (e) { where = null; } }
+      if (!where) {
+        var dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(function () { return null; }) : null;
+        if (dl) { await dl.save({ filename: name, data: html }); where = 'ההורדות'; }
+        else { var u = URL.createObjectURL(new Blob([html], { type: 'text/html' })), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 2000); where = 'תיקיית ההורדות'; }
+      }
+      dgClose();
+      showModal({ title: 'הדוח נשמר', text: 'הקובץ "' + name + '" נשמר ב:\n' + where + '\n\nשלח את הקובץ לתמיכה במייל או בוואטסאפ.' });
+    } catch (e) { btn.disabled = false; btn.textContent = 'שמירת הדוח'; showModal({ kind: 'err', text: 'הדוח לא נשמר: ' + (e && e.message || e) }); }
   }
   async function exportJson() {
     var data = JSON.stringify({ app: 'mea-zmanim', v: 1, exported: new Date().toISOString(), meta: metaDoc(), blocks: allBlocks().map(function (b) { return blockDoc(b); }), tracks: trPayloads() });
