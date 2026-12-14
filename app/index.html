@@ -2438,7 +2438,9 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
     renderTPanel();
   }
   // ---------- בחירת תאריך בלוח עברי ----------
-  function hebDate(r) { return E.bText(r).replace(/^יום \S+ /, ''); }
+  function hebYear(r) { var t = E.bText(r).split(' '); return t[t.length - 1]; }
+  function hebMonth(r) { return E.hebParts(r).m + ' ' + hebYear(r); }
+  function hebDate(r) { return hebDay(r) + ' ' + hebMonth(r); }
   function goToRow(rr) { if (!E.inRange(rr)) return; selRow = rr; scrollToRow(rr, 1); renderDrawer(); renderToday(); }
   function closeHebPop() { var p = $('hebPop'); if (p) p.remove(); document.removeEventListener('mousedown', hebOutside, true); document.removeEventListener('keydown', hebEsc, true); }
   function hebOutside(e) { var p = $('hebPop'); if (p && !p.contains(e.target) && e.target.id !== 'goHeb') closeHebPop(); }
@@ -2456,7 +2458,7 @@ ENGINE.setExtras({"2":"פרשת האזינו","9":"יום כיפור","16":"סו
   function renderHebPop(pop, r) {
     var s = r - (E.hebParts(r).d - 1), e = s;
     while (E.inRange(e + 1) && E.hebParts(e + 1).d !== 1) e++;
-    var title = hebDate(s).replace(/^\S+ /, '');
+    var title = hebMonth(s);
     var h = '<div class="hp-h"><button type="button" class="btn" data-hp="prev" aria-label="חודש קודם"' + (E.inRange(s - 1) ? '' : ' disabled') + '>›</button><b>' + esc(title) + '</b><button type="button" class="btn" data-hp="next" aria-label="חודש הבא"' + (E.inRange(e + 1) ? '' : ' disabled') + '>‹</button></div>';
     h += '<div class="hp-wd">' + ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div><div class="hp-g">';
     for (var i = 0; i < E.weekday(s); i++) h += '<span></span>';
